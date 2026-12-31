@@ -1,0 +1,338 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>NoPop Whack Garden</title><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;background:#2e7d32;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+#wrap{position:fixed;inset:0}canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;text-align:center;background:linear-gradient(180deg,rgba(27,94,32,.16),rgba(18,64,24,.76));overflow-y:auto;z-index:6}
+.hidden{display:none!important}
+.badge{background:#ffcf3f;color:#274e13;font-weight:900;letter-spacing:.12em;font-size:11px;padding:6px 12px;border-radius:999px}
+h1{font-size:clamp(34px,10vw,56px);margin:10px 0 2px;text-shadow:0 3px 0 rgba(0,0,0,.25)}h2{margin:8px 0}
+.tag{font-weight:800;font-size:17px}.sub{opacity:.94;max-width:520px;line-height:1.45;margin:8px 0}
+.btn{background:#ffcf3f;color:#274e13;border:0;border-radius:16px;padding:14px 24px;font-size:18px;font-weight:900;margin:6px;box-shadow:0 4px 0 #c98f12;cursor:pointer}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #c98f12}.btn2{background:#fff;color:#2e7d32;box-shadow:0 4px 0 #a5c8a7}
+.grid{display:grid;grid-template-columns:repeat(5,56px);gap:9px;margin:14px 0}
+.lvl{height:56px;border-radius:15px;border:0;background:#fff;color:#2e7d32;font-weight:900;font-size:17px;cursor:pointer}
+.lvl small{display:block;color:#e79a00;font-size:11px;letter-spacing:1px}.lvl.lock{opacity:.38}
+#hud{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;z-index:5}
+.pill{background:rgba(18,64,24,.62);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:800;white-space:nowrap}
+#hud button{pointer-events:auto;background:rgba(18,64,24,.62);color:#fff;border:0;border-radius:999px;padding:6px 11px;font-weight:900;font-size:14px;cursor:pointer}
+#msg{position:absolute;left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:5;max-width:80vw;white-space:normal}
+.foot{font-size:12px;opacity:.88;margin-top:10px}
+</style></head><body><div id="wrap">
+<canvas id="cv"></canvas>
+<div id="hud" class="hidden"><div><span class="pill" id="hudL"></span> <span class="pill" id="hudScore"></span></div>
+<div><span class="pill" id="hudVeg"></span> <span class="pill" id="hudTime"></span> <button id="btnRestart">↻</button> <button id="btnMute">🔊</button> <button id="btnMenu">☰</button></div></div>
+<div id="msg" class="pill hidden"></div>
+
+<div id="menu" class="panel">
+ <div class="badge">NoPop · AD-FREE GAMES AND APPS</div>
+ <h1>🥕 Whack Garden</h1>
+ <div class="tag">No ads. No popups. Just play.</div>
+ <p class="sub">Garden pests are nibbling your veggies! Tap them gently back into their holes before they munch, chain combos for bonus points, and catch the golden beetle.</p>
+ <p class="sub">🐝 Careful — never whack the friendly bee or ladybug. They help your garden grow!</p>
+ <div><button class="btn" id="btnPlay">▶ Play</button><button class="btn btn2" id="btnLevels">Levels</button></div>
+ <div class="pill" id="menuStars"></div>
+ <div class="foot">NoPop by Maximozzilla · New games and apps added daily · Works offline</div>
+</div>
+
+<div id="levels" class="panel hidden">
+ <div class="badge">NoPop · AD-FREE GAMES AND APPS</div><h2>Choose a garden</h2>
+ <div class="tag" style="font-size:14px">No ads. No popups. Just play.</div>
+ <div class="grid" id="lvlGrid"></div>
+ <button class="btn btn2" id="btnBack">← Back</button>
+</div>
+
+<div id="end" class="panel hidden">
+ <div class="badge">NoPop · AD-FREE GAMES AND APPS</div>
+ <h1 id="endTitle" style="font-size:42px"></h1><div id="endStars" style="font-size:44px;color:#ffcf3f"></div>
+ <p class="sub" id="endText"></p>
+ <div><button class="btn" id="btnNext">Next ▶</button><button class="btn btn2" id="btnRetry">↻ Retry</button><button class="btn btn2" id="btnShare">Share</button><button class="btn btn2" id="btnEndMenu">Menu</button></div>
+ <div class="foot">NoPop by Maximozzilla · Works offline</div>
+</div>
+</div><script>
+"use strict";
+var W=540,H=800;
+var cv=document.getElementById("cv"),ctx=cv.getContext("2d");
+if(!ctx.roundRect){CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h);return this;};}
+function resize(){var d=Math.min(window.devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;}
+addEventListener("resize",resize);resize();
+function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+function $(id){return document.getElementById(id);}
+//PURE-START
+var GARDENS=["Veggie Patch","Sunflower Row","Moonlight Garden"];
+var PESTS={
+ beetle:{name:"Beetle",pts:10,friendly:false},
+ mole:{name:"Mole",pts:15,friendly:false},
+ snail:{name:"Snail",pts:20,friendly:false},
+ golden:{name:"Golden Beetle",pts:50,friendly:false},
+ bee:{name:"Bee",pts:0,friendly:true},
+ ladybug:{name:"Ladybug",pts:0,friendly:true}};
+function levelDef(i){
+ var zone=Math.floor(i/5),n=i%5;
+ return {idx:i,zone:zone,zoneName:GARDENS[zone],name:GARDENS[zone]+" "+(n+1),
+  time:45+zone*5,goal:160+i*45,
+  spawnEvery:Math.max(0.42,0.95-i*0.038),
+  life:Math.max(0.85,1.75-i*0.062),
+  maxActive:Math.min(4,2+Math.floor(i/4)),
+  friendChance:Math.min(0.24,0.08+i*0.012),
+  hearts:5,nibblesPerHeart:3};
+}
+function pickPest(r,level){
+ var def=levelDef(level);
+ if(r<def.friendChance)return (r<def.friendChance/2)?"bee":"ladybug";
+ var x=(r-def.friendChance)/(1-def.friendChance);
+ if(x<0.045)return "golden";
+ if(level>=2&&x<0.20)return "snail";
+ if(level>=1&&x<0.48)return "mole";
+ return "beetle";
+}
+function comboMult(combo){return Math.min(5,1+Math.floor(combo/4));}
+function scoreFor(type,combo){return PESTS[type].pts*comboMult(combo);}
+function pestLife(type,base){
+ if(type==="snail")return base*1.7;
+ if(type==="golden")return base*0.62;
+ if(type==="mole")return base*0.85;
+ if(PESTS[type].friendly)return base*1.25;
+ return base;
+}
+function starsFor(won,score,goal,hearts,maxHearts){
+ if(!won)return 0;var s=1;
+ if(score>=goal*1.35)s++;
+ if(hearts>=maxHearts-1)s++;
+ return Math.min(3,s);
+}
+function totalStars(save){var t=0;for(var k in save.stars)t+=save.stars[k]||0;return t;}
+//PURE-END
+var save;try{save=JSON.parse(localStorage.getItem("nopop-whack")||"{}");}catch(e){save={};}
+save.stars=save.stars||{};save.unlocked=save.unlocked||1;save.muted=!!save.muted;save.best=save.best||0;
+function persist(){try{localStorage.setItem("nopop-whack",JSON.stringify(save));}catch(e){}}
+var AC=null;
+function beep(f,d,type){if(save.muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+ var o=AC.createOscillator(),g=AC.createGain();o.type=type||"sine";o.frequency.value=f;
+ g.gain.setValueAtTime(0.14,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+(d||0.11));
+ o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+(d||0.11));}catch(e){}}
+function buzz(ms){try{if(navigator.vibrate)navigator.vibrate(ms);}catch(e){}}
+var screen="menu",lvl=0,st=null,particles=[],floaters=[],msgTimer=0,hammer=null;
+function holeXY(i){return{x:105+(i%3)*165,y:330+Math.floor(i/3)*165};}
+function show(id){["menu","levels","end"].forEach(function(p){$(p).classList.toggle("hidden",p!==id);});
+ var playing=(id===null);$("hud").classList.toggle("hidden",!playing);
+ if(!playing)$("msg").classList.add("hidden");screen=playing?"play":id;}
+function msg(t){var m=$("msg");m.textContent=t;m.classList.remove("hidden");msgTimer=2.6;}
+function refreshMenu(){$("menuStars").textContent="★ "+totalStars(save)+" / 45 · Best score "+save.best;
+ $("btnMute").textContent=save.muted?"🔇":"🔊";}
+function buildGrid(){var g=$("lvlGrid");g.innerHTML="";
+ for(var i=0;i<15;i++){(function(i){var b=document.createElement("button");var locked=i+1>save.unlocked;
+  b.className="lvl"+(locked?" lock":"");b.innerHTML=(locked?"🔒":(i+1))+"<small>"+"★".repeat(save.stars[i]||0)+"</small>";
+  b.title=levelDef(i).name;b.onclick=function(){if(!locked)startLevel(i);};g.appendChild(b);})(i);}}
+function startLevel(i){lvl=i;var def=levelDef(i);
+ st={def:def,t:0,timeLeft:def.time,score:0,combo:0,bestCombo:0,hearts:def.hearts,
+  holes:[],spawnT:0.35,over:false,whacked:0,friendsSaved:0,nibbles:0};
+ for(var h=0;h<9;h++)st.holes.push({pest:null,born:0,life:0,bonk:0});
+ particles=[];floaters=[];hammer=null;show(null);hud();
+ msg("🥕 Score "+def.goal+" — protect the veggies, spare the 🐝!");}
+function hud(){if(!st)return;$("hudL").textContent="🥕 "+(lvl+1);
+ $("hudScore").textContent="★ "+st.score+"/"+st.def.goal+(st.combo>=4?" · 🔥×"+comboMult(st.combo):"");
+ $("hudVeg").textContent="🥬".repeat(Math.max(0,st.hearts));
+ $("hudTime").textContent="⏱ "+Math.ceil(st.timeLeft)+"s";refreshMenu();}
+function burst(x,y,col,n){for(var i=0;i<(n||12);i++)particles.push({x:x,y:y,
+ vx:(Math.random()-0.5)*280,vy:-Math.random()*240-30,life:0.65,r:2.5+Math.random()*4,col:col});}
+function floater(t,x,y){floaters.push({text:t,x:x,y:y,life:1.15});}
+function spawn(){var free=[];st.holes.forEach(function(h,i){if(!h.pest)free.push(i);});
+ if(!free.length)return;
+ var active=st.holes.filter(function(h){return h.pest;}).length;
+ if(active>=st.def.maxActive)return;
+ var idx=free[Math.floor(Math.random()*free.length)];
+ var type=pickPest(Math.random(),lvl);
+ st.holes[idx]={pest:type,born:st.t,life:pestLife(type,st.def.life),bonk:0};
+ if(type==="golden")beep(1320,0.12);}
+function endLevel(){if(!st||st.over)return;st.over=true;
+ var won=st.score>=st.def.goal&&st.hearts>0;
+ var stars=starsFor(won,st.score,st.def.goal,st.hearts,st.def.hearts);
+ save.best=Math.max(save.best,st.score);
+ if(won){save.stars[lvl]=Math.max(save.stars[lvl]||0,stars);
+  save.unlocked=Math.max(save.unlocked,Math.min(15,lvl+2));}
+ persist();
+ $("endTitle").textContent=won?"🎉 Garden saved!":(st.hearts<=0?"🥬 Veggies munched!":"🌅 Sun's setting…");
+ $("endStars").textContent=won?("★★★".slice(0,stars)+"☆☆☆".slice(0,3-stars)):"";
+ $("endText").textContent=won?("Score "+st.score+" ★ · best combo ×"+comboMult(st.bestCombo)+" · "+st.whacked+" pests shooed, "+st.friendsSaved+" friends spared. The veggies thank you!")
+  :("Score "+st.score+" of "+st.def.goal+" ★. Chain hits without missing to build a 🔥 combo multiplier!");
+ $("btnNext").style.display=(won&&lvl<14)?"":"none";
+ show("end");refreshMenu();if(won){beep(784,0.15);setTimeout(function(){beep(1047,0.2);},140);}}
+function step(dt){if(!st||st.over)return;st.t+=dt;st.timeLeft-=dt;
+ if(st.timeLeft<=0){st.timeLeft=0;hud();endLevel();return;}
+ st.spawnT-=dt;
+ if(st.spawnT<=0){spawn();st.spawnT=st.def.spawnEvery*(0.75+Math.random()*0.5);}
+ st.holes.forEach(function(h,i){if(h.bonk>0)h.bonk-=dt;
+  if(h.pest&&st.t-h.born>=h.life){
+   if(!PESTS[h.pest].friendly){st.combo=0;st.nibbles++;
+    var p=holeXY(i);burst(p.x,p.y-40,"#a5d6a7",10);
+    beep(220,0.16,"triangle");buzz(60);
+    if(st.nibbles>=st.def.nibblesPerHeart){st.nibbles=0;st.hearts--;
+     floater("🥬 Cabbage munched!",p.x,p.y-78);
+     if(st.hearts<=0){h.pest=null;hud();endLevel();return;}}
+    else floater("🥬 Nibbled "+st.nibbles+"/"+st.def.nibblesPerHeart,p.x,p.y-78);}
+   else st.friendsSaved++;
+   h.pest=null;}});
+ hud();}
+function tap(x,y){if(screen!=="play"||!st||st.over)return;
+ hammer={x:x,y:y,t:0};
+ var best=-1,bestD=1e9;
+ for(var i=0;i<9;i++){var p=holeXY(i);var d=Math.hypot(x-p.x,y-(p.y-34));
+  if(d<bestD){bestD=d;best=i;}}
+ if(bestD>92){if(st.combo>=4)msg("Combo lost — tap right on a pest!");st.combo=0;hud();return;}
+ var h=st.holes[best],p=holeXY(best);
+ if(!h.pest){if(st.combo>=4)msg("Empty hole — combo lost!");st.combo=0;beep(300,0.07,"triangle");hud();return;}
+ var type=h.pest;h.pest=null;h.bonk=0.28;
+ if(PESTS[type].friendly){st.combo=0;st.score=Math.max(0,st.score-15);
+  floater(type==="bee"?"🐝 Oops! -15":"🐞 Oops! -15",p.x,p.y-92);
+  msg(type==="bee"?"🐝 Bees are friends — let them buzz by!":"🐞 Ladybugs eat aphids — spare them!");
+  beep(240,0.18,"sawtooth");buzz(80);burst(p.x,p.y-40,"#fff9c4",10);}
+ else{var pts=scoreFor(type,st.combo);st.score+=pts;st.combo++;st.whacked++;
+  st.bestCombo=Math.max(st.bestCombo,st.combo);
+  floater("+"+pts+(comboMult(st.combo-1)>1?" 🔥×"+comboMult(st.combo-1):""),p.x,p.y-92);
+  burst(p.x,p.y-44,type==="golden"?"#ffcf3f":"#c8e6c9",type==="golden"?24:13);
+  beep(type==="golden"?1180:620+Math.min(st.combo,12)*35,0.1);buzz(28);
+  if(type==="golden")msg("✨ Golden beetle! +"+pts);
+  else if(st.combo>0&&st.combo%8===0)msg("🔥 Combo ×"+comboMult(st.combo)+" — keep going!");}
+ hud();}
+function drawPest(type,x,y,s,t){
+ ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+ if(type==="bee"){var flap=Math.sin(t*42)*0.5;
+  ctx.fillStyle="rgba(255,255,255,.85)";
+  [-1,1].forEach(function(d){ctx.save();ctx.translate(d*14,-24);ctx.rotate(d*(0.6+flap*0.4));
+   ctx.beginPath();ctx.ellipse(d*16,0,20,10,0,0,7);ctx.fill();ctx.restore();});
+  ctx.fillStyle="#ffcf3f";ctx.beginPath();ctx.ellipse(0,0,30,25,0,0,7);ctx.fill();
+  ctx.fillStyle="#4a3721";[-13,3].forEach(function(bx){ctx.fillRect(bx,-24,9,48);});
+  ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(17,-6,8,0,7);ctx.fill();
+  ctx.fillStyle="#263238";ctx.beginPath();ctx.arc(19,-6,4,0,7);ctx.fill();
+  ctx.strokeStyle="#263238";ctx.lineWidth=3;ctx.beginPath();ctx.arc(20,6,7,0.2,2.4);ctx.stroke();}
+ else if(type==="ladybug"){
+  ctx.fillStyle="#e53935";ctx.beginPath();ctx.arc(0,2,31,Math.PI,0);ctx.fill();
+  ctx.fillRect(-31,0,62,12);
+  ctx.fillStyle="#263238";ctx.beginPath();ctx.arc(0,-24,14,0,7);ctx.fill();
+  ctx.strokeStyle="#263238";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(0,12);ctx.stroke();
+  [[-16,-12],[16,-14],[-20,2],[20,0]].forEach(function(d){ctx.beginPath();ctx.arc(d[0],d[1],5.5,0,7);ctx.fill();});
+  ctx.fillStyle="#fff";[-6,6].forEach(function(ex){ctx.beginPath();ctx.arc(ex,-27,3.4,0,7);ctx.fill();});}
+ else if(type==="snail"){
+  ctx.fillStyle="#aed581";ctx.beginPath();ctx.ellipse(4,16,42,15,0,0,7);ctx.fill();
+  ctx.fillStyle="#f48fb1";ctx.beginPath();ctx.arc(-8,-8,29,0,7);ctx.fill();
+  ctx.strokeStyle="#d81b60";ctx.lineWidth=5;ctx.beginPath();ctx.arc(-8,-8,19,0,7);ctx.stroke();
+  ctx.beginPath();ctx.arc(-8,-8,10,0,7);ctx.stroke();
+  ctx.strokeStyle="#aed581";ctx.lineWidth=6;ctx.lineCap="round";
+  [26,40].forEach(function(ex){ctx.beginPath();ctx.moveTo(ex,6);ctx.lineTo(ex+4,-24);ctx.stroke();
+   ctx.fillStyle="#33691e";ctx.beginPath();ctx.arc(ex+4,-27,5,0,7);ctx.fill();});
+  ctx.strokeStyle="#33691e";ctx.lineWidth=3;ctx.beginPath();ctx.arc(34,10,7,0.3,2.4);ctx.stroke();}
+ else if(type==="mole"){
+  ctx.fillStyle="#8d6e63";ctx.beginPath();ctx.ellipse(0,4,36,40,0,0,7);ctx.fill();
+  ctx.fillStyle="#d7ccc8";ctx.beginPath();ctx.ellipse(0,20,21,22,0,0,7);ctx.fill();
+  ctx.fillStyle="#f8bbd0";ctx.beginPath();ctx.ellipse(0,-12,12,9,0,0,7);ctx.fill();
+  ctx.fillStyle="#263238";[-17,17].forEach(function(ex){ctx.beginPath();ctx.arc(ex,-26,4.6,0,7);ctx.fill();});
+  ctx.fillStyle="#fff";ctx.fillRect(-8,0,16,13);
+  ctx.strokeStyle="rgba(38,50,56,.4)";ctx.lineWidth=2;ctx.strokeRect(-8,0,16,13);
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,13);ctx.stroke();
+  ctx.fillStyle="#bcaaa4";[-38,38].forEach(function(ex){ctx.beginPath();ctx.ellipse(ex,26,13,9,ex<0?-0.5:0.5,0,7);ctx.fill();});}
+ else{ // beetle / golden
+  var gold=type==="golden";
+  ctx.strokeStyle="#4a3721";ctx.lineWidth=5;ctx.lineCap="round";
+  [-1,1].forEach(function(d){for(var l=0;l<3;l++){ctx.beginPath();
+   ctx.moveTo(d*24,-6+l*14);ctx.lineTo(d*42,-16+l*16+Math.sin(t*14+l)*3);ctx.stroke();}});
+  ctx.fillStyle=gold?"#ffcf3f":"#7e57c2";ctx.beginPath();ctx.ellipse(0,2,32,37,0,0,7);ctx.fill();
+  ctx.fillStyle=gold?"#ffe082":"#9575cd";ctx.beginPath();ctx.ellipse(-9,-8,15,22,-0.35,0,7);ctx.fill();
+  ctx.strokeStyle=gold?"#c98f12":"#4527a0";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-34);ctx.lineTo(0,38);ctx.stroke();
+  ctx.fillStyle=gold?"#c98f12":"#4527a0";
+  [[-15,-14],[15,-18],[-17,10],[17,8]].forEach(function(d){ctx.beginPath();ctx.arc(d[0],d[1],5,0,7);ctx.fill();});
+  ctx.fillStyle="#263238";ctx.beginPath();ctx.arc(0,-38,15,0,7);ctx.fill();
+  ctx.fillStyle="#fff";[-6,6].forEach(function(ex){ctx.beginPath();ctx.arc(ex,-41,3.6,0,7);ctx.fill();});
+  ctx.strokeStyle="#263238";ctx.lineWidth=3.4;
+  [-1,1].forEach(function(d){ctx.beginPath();ctx.moveTo(d*7,-50);
+   ctx.quadraticCurveTo(d*20,-66,d*27,-60);ctx.stroke();
+   ctx.fillStyle=gold?"#ffcf3f":"#263238";ctx.beginPath();ctx.arc(d*27,-60,4.4,0,7);ctx.fill();});
+  if(gold){ctx.font="20px system-ui";ctx.textAlign="center";
+   ctx.fillText("✨",-40,-34+Math.sin(t*7)*4);ctx.fillText("✨",42,-20+Math.cos(t*8)*4);}}
+ ctx.restore();}
+function draw(){var d=Math.min(window.devicePixelRatio||1,2);ctx.setTransform(d,0,0,d,0,0);
+ var vw=innerWidth,vh=innerHeight,zone=st?st.def.zone:0;
+ var skies=[["#8ed8f8","#e8fbff"],["#ffd9a0","#fff3d6"],["#26356e","#5468b8"]][zone];
+ var gr=ctx.createLinearGradient(0,0,0,vh);gr.addColorStop(0,skies[0]);gr.addColorStop(1,skies[1]);
+ ctx.fillStyle=gr;ctx.fillRect(0,0,vw,vh);
+ var sc=Math.min(vw/W,vh/H),ox=(vw-W*sc)/2,oy=(vh-H*sc)/2;
+ ctx.translate(ox,oy);ctx.scale(sc,sc);
+ var tt=st?st.t:performance.now()/1000;
+ ctx.fillStyle=zone===2?"#f5f3ce":"#fff3a6";ctx.beginPath();ctx.arc(462,92,36,0,7);ctx.fill();
+ if(zone===2){ctx.fillStyle="#fff";for(var i=0;i<40;i++)ctx.fillRect((i*79)%W,26+(i*43)%180,2.4,2.4);}
+ // fence + veggie row (health shown as cabbages in HUD; row shrinks as hearts fall)
+ ctx.fillStyle="#c89b6a";for(var fx=8;fx<W;fx+=52)ctx.fillRect(fx,168,34,86);
+ ctx.fillStyle="#b07f4a";ctx.fillRect(0,190,W,13);ctx.fillRect(0,226,W,13);
+ var hearts=st?st.hearts:5;
+ var veg=["🥕","🥬","🍅","🎃","🥦"];
+ ctx.font="42px system-ui";ctx.textAlign="center";
+ for(var v=0;v<5;v++){ctx.globalAlpha=v<hearts?1:0.22;
+  ctx.fillText(veg[v],74+v*98,168+Math.sin(tt*2+v)*3);}
+ ctx.globalAlpha=1;
+ if(zone===1){ctx.font="46px system-ui";ctx.fillText("🌻",40,300);ctx.fillText("🌻",502,300);}
+ // soil rows + holes
+ ctx.fillStyle=zone===2?"#3f7a44":"#57a75a";ctx.fillRect(0,254,W,H-254);
+ for(var row=0;row<3;row++){ctx.fillStyle=row%2?"rgba(93,64,55,.34)":"rgba(93,64,55,.46)";
+  ctx.beginPath();ctx.roundRect(18,272+row*165,W-36,128,34);ctx.fill();}
+ for(var hI=0;hI<9;hI++){var p=holeXY(hI);
+  ctx.fillStyle="#4e342e";ctx.beginPath();ctx.ellipse(p.x,p.y+16,66,27,0,0,7);ctx.fill();
+  ctx.fillStyle="#2d1b12";ctx.beginPath();ctx.ellipse(p.x,p.y+13,54,21,0,0,7);ctx.fill();
+  var h=st?st.holes[hI]:null;
+  if(h&&h.pest){var age=tt-h.born,remain=h.life-age;
+   var rise=clamp(Math.min(age/0.16,remain/0.16),0,1);
+   var ease=1-Math.pow(1-rise,3);
+   var urgent=remain<0.38&&!PESTS[h.pest].friendly;
+   var wob=urgent?Math.sin(tt*30)*3:0;
+   ctx.save();ctx.beginPath();ctx.rect(p.x-80,p.y-138,160,152);ctx.clip();
+   drawPest(h.pest,p.x+wob,p.y+34-ease*72,1,tt);ctx.restore();
+   if(urgent){ctx.font="900 26px system-ui";ctx.fillStyle="#ff5252";
+    ctx.fillText("!",p.x+48,p.y-88);}}
+  else if(h&&h.bonk>0){ctx.font="30px system-ui";ctx.fillText("💫",p.x,p.y-26);}
+  // front lip of hole
+  ctx.fillStyle="#6d4c41";ctx.beginPath();ctx.ellipse(p.x,p.y+24,66,20,0,0,Math.PI);ctx.fill();
+  ctx.fillStyle="rgba(255,255,255,.14)";ctx.beginPath();ctx.ellipse(p.x,p.y+20,52,13,0,0,Math.PI);ctx.fill();}
+ // flowers
+ ctx.font="24px system-ui";
+ ["🌼","🌷","🌼","🌸"].forEach(function(f,i){ctx.fillText(f,36+i*158,782);});
+ // soft mallet at last tap
+ if(hammer){var ht=hammer.t;if(ht<0.3){ctx.save();ctx.translate(hammer.x,hammer.y);
+   ctx.rotate(-0.7+Math.sin(clamp(ht/0.3,0,1)*Math.PI)*0.85);
+   ctx.fillStyle="#c89b6a";ctx.fillRect(-6,-96,12,76);
+   ctx.fillStyle="#ff8fb3";ctx.beginPath();ctx.roundRect(-34,-132,68,44,16);ctx.fill();
+   ctx.fillStyle="#ffd1e3";ctx.beginPath();ctx.roundRect(-34,-132,68,16,8);ctx.fill();
+   ctx.restore();}}
+ particles.forEach(function(p){ctx.globalAlpha=Math.max(p.life,0);ctx.fillStyle=p.col;
+  ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();});
+ ctx.globalAlpha=1;ctx.font="bold 23px system-ui";ctx.textAlign="center";
+ floaters.forEach(function(f){ctx.globalAlpha=Math.min(1,f.life);ctx.fillStyle="#fff";
+  ctx.strokeStyle="rgba(18,64,24,.55)";ctx.lineWidth=4;
+  ctx.strokeText(f.text,f.x,f.y);ctx.fillText(f.text,f.x,f.y);});
+ ctx.globalAlpha=1;
+ requestAnimationFrame(draw);}
+var last=performance.now();
+function tick(now){var dt=Math.min((now-last)/1000,0.033);last=now;
+ if(screen==="play")step(dt);else if(st)st.t+=dt;
+ if(hammer)hammer.t+=dt;
+ particles=particles.filter(function(p){p.life-=dt;p.vy+=620*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;return p.life>0;});
+ floaters=floaters.filter(function(f){f.life-=dt;f.y-=42*dt;return f.life>0;});
+ if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)$("msg").classList.add("hidden");}
+ requestAnimationFrame(tick);}
+cv.addEventListener("pointerdown",function(e){e.preventDefault();
+ var sc=Math.min(innerWidth/W,innerHeight/H),ox=(innerWidth-W*sc)/2,oy=(innerHeight-H*sc)/2;
+ tap((e.clientX-ox)/sc,(e.clientY-oy)/sc);});
+$("btnPlay").onclick=function(){startLevel(Math.min(save.unlocked,15)-1);};
+$("btnLevels").onclick=function(){buildGrid();show("levels");};
+$("btnBack").onclick=function(){show("menu");refreshMenu();};
+$("btnMenu").onclick=function(){show("menu");refreshMenu();};
+$("btnEndMenu").onclick=function(){show("menu");refreshMenu();};
+$("btnRestart").onclick=function(){startLevel(lvl);};
+$("btnRetry").onclick=function(){startLevel(lvl);};
+$("btnNext").onclick=function(){startLevel(Math.min(14,lvl+1));};
+$("btnMute").onclick=function(){save.muted=!save.muted;persist();refreshMenu();};
+$("btnShare").onclick=function(){var t="🥕 I scored "+(st?st.score:0)+" in NoPop Whack Garden! No ads. No popups. Just play.";
+ if(window.Android&&Android.share)Android.share(t);else msg(t);};
+refreshMenu();show("menu");
+st={def:levelDef(0),t:0,timeLeft:45,score:0,combo:0,bestCombo:0,hearts:5,holes:[],spawnT:9,over:true,whacked:0,friendsSaved:0,nibbles:0};
+for(var i=0;i<9;i++)st.holes.push({pest:i===4?"beetle":(i===1?"bee":null),born:-9,life:999,bonk:0});
+requestAnimationFrame(draw);requestAnimationFrame(tick);
+</script></body></html>
